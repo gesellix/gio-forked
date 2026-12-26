@@ -59,6 +59,8 @@ type Window struct {
 	nextFrame    time.Time
 	// viewport is the latest frame size with insets applied.
 	viewport image.Rectangle
+	// shrunk is set when the viewport is smaller than in the previous frame.
+	shrunk bool
 	// metric is the metric from the most recent frame.
 	metric      unit.Metric
 	queue       input.Router
@@ -242,6 +244,11 @@ func (w *Window) processFrame(frame *op.Ops, ack chan<- struct{}) {
 		w.gpuErr = err
 		w.driver.Perform(system.ActionClose)
 		return
+	}
+	// Scroll again, the focus may have moved in the layout for the new size.
+	if w.shrunk {
+		w.shrunk = false
+		w.queue.RevealFocus(w.viewport)
 	}
 	w.updateState()
 	w.updateCursor()
@@ -647,7 +654,9 @@ func (w *Window) processEvent(e event.Event) bool {
 			},
 		}
 		// Scroll to focus if viewport is shrinking in any dimension.
-		if old, new := w.viewport.Size(), viewport.Size(); new.X < old.X || new.Y < old.Y {
+		old, new := w.viewport.Size(), viewport.Size()
+		w.shrunk = new.X < old.X || new.Y < old.Y
+		if w.shrunk {
 			w.queue.RevealFocus(viewport)
 		}
 		w.viewport = viewport
