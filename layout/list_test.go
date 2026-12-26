@@ -288,3 +288,32 @@ func TestExtraChildren(t *testing.T) {
 		t.Errorf("laid out %d of %d children", count, all)
 	}
 }
+
+// TestListScrollRange tests that a list that grows out of its constraints can
+// scroll by events delivered right after that layout.
+func TestListScrollRange(t *testing.T) {
+	r := new(input.Router)
+	gtx := Context{Ops: new(op.Ops), Source: r.Source()}
+	list := List{Axis: Vertical}
+	frame := func(height int) {
+		gtx.Reset()
+		gtx.Constraints = Exact(image.Pt(10, height))
+		list.Layout(gtx, 4, func(gtx Context, i int) Dimensions {
+			return Dimensions{Size: image.Pt(10, 10)}
+		})
+		r.Frame(gtx.Ops)
+	}
+	frame(40)
+	frame(40)
+	frame(20)
+	r.Queue(pointer.Event{
+		Kind:     pointer.Scroll,
+		Source:   pointer.Mouse,
+		Position: f32.Pt(5, 5),
+		Scroll:   f32.Pt(0, 100),
+	})
+	frame(20)
+	if got, want := list.Position.First, 2; got != want {
+		t.Errorf("first child after scrolling to the end: %d, want %d", got, want)
+	}
+}

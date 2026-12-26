@@ -136,7 +136,11 @@ func (l *List) Layout(gtx Context, len int, w ListElement) Dimensions {
 	} else {
 		l.Position.Length = 0
 	}
-	return l.layout(gtx.Ops, macro)
+	dims := l.layout(gtx.Ops, macro)
+	// Extend the scroll range to the new layout, without asking for events.
+	_, xrange, yrange := l.scrollRange()
+	gtx.Event(pointer.Filter{Target: &l.scroll, ScrollX: xrange, ScrollY: yrange})
+	return dims
 }
 
 func (l *List) scrollToEnd() bool {
@@ -148,7 +152,9 @@ func (l *List) Dragging() bool {
 	return l.scroll.State() == gesture.StateDragging
 }
 
-func (l *List) update(gtx Context) {
+// scrollRange returns the scroll axis and the distances the list can scroll
+// from its current position.
+func (l *List) scrollRange() (axis gesture.Axis, xrange, yrange pointer.ScrollRange) {
 	min, max := int(-inf), int(inf)
 	if l.Position.First == 0 {
 		// Use the size of the invisible part as scroll boundary.
@@ -164,16 +170,19 @@ func (l *List) update(gtx Context) {
 		}
 	}
 
-	xrange := pointer.ScrollRange{Min: min, Max: max}
-	yrange := pointer.ScrollRange{}
-
-	axis := gesture.Axis(l.Axis)
+	xrange = pointer.ScrollRange{Min: min, Max: max}
+	axis = gesture.Axis(l.Axis)
 	if l.ScrollAnyAxis {
 		axis = gesture.Both
 		yrange = xrange
 	} else if l.Axis == Vertical {
 		xrange, yrange = yrange, xrange
 	}
+	return axis, xrange, yrange
+}
+
+func (l *List) update(gtx Context) {
+	axis, xrange, yrange := l.scrollRange()
 	d := l.scroll.Update(gtx.Metric, gtx.Source, gtx.Now, axis, xrange, yrange)
 
 	l.scrollDelta = d
